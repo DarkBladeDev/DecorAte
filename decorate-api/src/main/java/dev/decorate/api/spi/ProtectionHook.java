@@ -1,6 +1,5 @@
 package dev.decorate.api.spi;
 
-import dev.decorate.api.event.DecorInteractEvent;
 import dev.decorate.api.model.PlacedItem;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -12,29 +11,30 @@ import org.bukkit.entity.Player;
 public interface ProtectionHook {
 
     /**
-     * Human-readable hook identifier (e.g., {@code WorldGuard}).
+     * Human-readable hook identifier (e.g., {@code WorldGuard}, {@code ProtectionStones}).
      *
      * @return hook name
      */
     String name();
 
     /**
-     * Checks whether the player is allowed to place a decoration at the target location.
+     * Evaluates whether the player is allowed to place a decoration targeting {@code targetLocation}
+     * attached to {@code supportBlock}.
      *
      * @param player placing player
-     * @param location exact placement location
+     * @param targetLocation exact placement location
      * @param supportBlock supporting block
-     * @return true if placement is permitted
+     * @return protection evaluation status
      */
-    boolean canPlace(Player player, Location location, Block supportBlock);
+    ProtectionStatus evaluatePlace(Player player, Location targetLocation, Block supportBlock);
 
     /**
-     * Checks whether the player is allowed to perform the specified interaction on an existing item.
+     * Evaluates whether the player is allowed to perform the specified action on an existing item.
      *
      * @param player interacting player
      * @param item target placed item
      * @param action requested action
-     * @return true if interaction is permitted
+     * @return protection evaluation status
      */
-    boolean canInteract(Player player, PlacedItem item, DecorInteractEvent.Action action);
+    ProtectionStatus evaluateInteraction(Player player, PlacedItem item, ProtectionAction action);
 }

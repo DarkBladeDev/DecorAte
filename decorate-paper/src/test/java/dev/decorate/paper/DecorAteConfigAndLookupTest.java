@@ -10,6 +10,8 @@ import dev.decorate.api.model.SurfacePose;
 import dev.decorate.api.model.Vec3d;
 import dev.decorate.api.model.Vec3f;
 import dev.decorate.core.config.DecorateSettings;
+import dev.decorate.core.config.OwnershipMode;
+import dev.decorate.core.config.ProtectionSettings;
 import dev.decorate.core.registry.SpatialRegistry;
 import dev.decorate.paper.config.DecorAteConfigLoader;
 import dev.decorate.paper.lookup.TargetedItemLookup;
@@ -57,6 +59,41 @@ class DecorAteConfigAndLookupTest {
         assertEquals(2, settings.hoverCheckIntervalTicks());
         assertEquals(0.75f, settings.hoverDisplayScale());
         assertEquals(0.28, settings.hoverVerticalOffset(), 1e-6);
+        assertEquals(OwnershipMode.STRICT_OWNER, settings.ownershipMode());
+        assertEquals(ProtectionSettings.DEFAULTS, settings.protectionSettings());
+    }
+
+    @Test
+    void loadsProtectionSettingsAndOwnershipModeWithLegacyFallback() {
+        YamlConfiguration legacyFalse = new YamlConfiguration();
+        legacyFalse.set("interaction.owner-only", false);
+        DecorateSettings legacySettings = DecorAteConfigLoader.loadSettings(legacyFalse);
+        assertEquals(OwnershipMode.ANYONE, legacySettings.ownershipMode());
+        assertFalse(legacySettings.ownerOnlyInteraction());
+
+        YamlConfiguration explicit = new YamlConfiguration();
+        explicit.set("interaction.owner-only", true);
+        explicit.set("interaction.ownership-mode", "PROTECTION_MEMBERS");
+        explicit.set("protection.enabled", true);
+        explicit.set("protection.providers.worldguard", true);
+        explicit.set("protection.providers.protectionstones", false);
+        explicit.set("protection.providers.protect-ps-stone-block", false);
+        explicit.set("protection.non-member-actions.place", false);
+        explicit.set("protection.non-member-actions.pickup", false);
+        explicit.set("protection.non-member-actions.rotate", true);
+        explicit.set("protection.non-member-actions.toggle-pose", true);
+
+        DecorateSettings custom = DecorAteConfigLoader.loadSettings(explicit);
+        assertEquals(OwnershipMode.PROTECTION_MEMBERS, custom.ownershipMode());
+        assertTrue(custom.ownerOnlyInteraction());
+        assertTrue(custom.protectionSettings().enabled());
+        assertTrue(custom.protectionSettings().worldGuardEnabled());
+        assertFalse(custom.protectionSettings().protectionStonesEnabled());
+        assertFalse(custom.protectionSettings().protectPsStoneBlock());
+        assertFalse(custom.protectionSettings().allowNonMemberPlace());
+        assertFalse(custom.protectionSettings().allowNonMemberPickup());
+        assertTrue(custom.protectionSettings().allowNonMemberRotate());
+        assertTrue(custom.protectionSettings().allowNonMemberTogglePose());
     }
 
     @Test
@@ -117,6 +154,8 @@ class DecorAteConfigAndLookupTest {
         assertEquals(true, pluginYml.get("permissions.decorate\\.command\\.toggle.default") != null
                 || pluginYml.getConfigurationSection("permissions").getConfigurationSection("decorate.command.toggle").getBoolean("default"));
         assertEquals("op", pluginYml.getConfigurationSection("permissions").getConfigurationSection("decorate.command.global").getString("default"));
+        assertTrue(pluginYml.getStringList("softdepend").contains("ProtectionStones"));
+        assertEquals("op", pluginYml.getConfigurationSection("permissions").getConfigurationSection("decorate.bypass.protection").getString("default"));
     }
 
     @Test

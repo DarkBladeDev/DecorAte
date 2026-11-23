@@ -3,7 +3,7 @@ package dev.decorate.core.config;
 import dev.decorate.api.model.PlacementMode;
 
 /**
- * Immutable runtime configuration for placement limits, interaction rules, and visibility.
+ * Immutable runtime configuration for placement limits, interaction rules, protection, and visibility.
  *
  * @param maxPlaceDistance maximum raycast reach distance in blocks
  * @param maxItemsPerBlock maximum items per supporting block ({@code <= 0} for unlimited)
@@ -22,6 +22,8 @@ import dev.decorate.api.model.PlacementMode;
  * @param hoverCheckIntervalTicks interval in server ticks between targeted-item hover checks
  * @param hoverDisplayScale uniform scale applied to the virtual hover text display
  * @param hoverVerticalOffset minimum vertical offset applied when positioning the hover text display
+ * @param ownershipMode interaction ownership rule across protected areas and wilderness
+ * @param protectionSettings protection provider toggles and non-member action rules
  */
 public record DecorateSettings(
         double maxPlaceDistance,
@@ -40,8 +42,19 @@ public record DecorateSettings(
         boolean hoverDisplayNameEnabled,
         int hoverCheckIntervalTicks,
         float hoverDisplayScale,
-        double hoverVerticalOffset
+        double hoverVerticalOffset,
+        OwnershipMode ownershipMode,
+        ProtectionSettings protectionSettings
 ) {
+
+    public DecorateSettings {
+        if (ownershipMode == null) {
+            ownershipMode = ownerOnlyInteraction ? OwnershipMode.STRICT_OWNER : OwnershipMode.ANYONE;
+        }
+        if (protectionSettings == null) {
+            protectionSettings = ProtectionSettings.DEFAULTS;
+        }
+    }
 
     public DecorateSettings(
             double maxPlaceDistance,
@@ -75,7 +88,51 @@ public record DecorateSettings(
                 true,
                 2,
                 0.75f,
-                0.28
+                0.28,
+                ownerOnlyInteraction ? OwnershipMode.STRICT_OWNER : OwnershipMode.ANYONE,
+                ProtectionSettings.DEFAULTS
+        );
+    }
+
+    public DecorateSettings(
+            double maxPlaceDistance,
+            int maxItemsPerBlock,
+            int maxItemsPerChunk,
+            int defaultPlayerLimit,
+            float rotationStepDegrees,
+            boolean autoCleanupOnSupportBreak,
+            boolean dropSurvivalOnAutoCleanup,
+            boolean creativeDropOnPickup,
+            boolean ownerOnlyInteraction,
+            int renderChunkRadius,
+            PlacementMode defaultPlacementMode,
+            boolean requireSneakForPlace,
+            boolean globalPlacementEnabled,
+            boolean hoverDisplayNameEnabled,
+            int hoverCheckIntervalTicks,
+            float hoverDisplayScale,
+            double hoverVerticalOffset
+    ) {
+        this(
+                maxPlaceDistance,
+                maxItemsPerBlock,
+                maxItemsPerChunk,
+                defaultPlayerLimit,
+                rotationStepDegrees,
+                autoCleanupOnSupportBreak,
+                dropSurvivalOnAutoCleanup,
+                creativeDropOnPickup,
+                ownerOnlyInteraction,
+                renderChunkRadius,
+                defaultPlacementMode,
+                requireSneakForPlace,
+                globalPlacementEnabled,
+                hoverDisplayNameEnabled,
+                hoverCheckIntervalTicks,
+                hoverDisplayScale,
+                hoverVerticalOffset,
+                ownerOnlyInteraction ? OwnershipMode.STRICT_OWNER : OwnershipMode.ANYONE,
+                ProtectionSettings.DEFAULTS
         );
     }
 
@@ -97,6 +154,8 @@ public record DecorateSettings(
             true,
             2,
             0.75f,
-            0.28
+            0.28,
+            OwnershipMode.STRICT_OWNER,
+            ProtectionSettings.DEFAULTS
     );
 }

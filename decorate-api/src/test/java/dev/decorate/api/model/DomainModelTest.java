@@ -95,4 +95,14 @@ class DomainModelTest {
         );
         assertTrue(withCmd.descriptiveLabel().contains("1001.0"));
     }
+
+    @Test
+    void protectionActionMapsInteractActions() {
+        assertEquals(dev.decorate.api.spi.ProtectionAction.PICKUP,
+                dev.decorate.api.spi.ProtectionAction.fromInteractAction(dev.decorate.api.event.DecorInteractEvent.Action.PICKUP));
+        assertEquals(dev.decorate.api.spi.ProtectionAction.ROTATE,
+                dev.decorate.api.spi.ProtectionAction.fromInteractAction(dev.decorate.api.event.DecorInteractEvent.Action.ROTATE));
+        assertEquals(dev.decorate.api.spi.ProtectionAction.TOGGLE_POSE,
+                dev.decorate.api.spi.ProtectionAction.fromInteractAction(dev.decorate.api.event.DecorInteractEvent.Action.TOGGLE_POSE));
+    }
 }

@@ -7,6 +7,8 @@ import dev.decorate.api.model.PoseMode;
 import dev.decorate.api.model.SurfaceFace;
 import dev.decorate.api.model.Vec3f;
 import dev.decorate.core.config.DecorateSettings;
+import dev.decorate.core.config.OwnershipMode;
+import dev.decorate.core.config.ProtectionSettings;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
@@ -42,7 +44,11 @@ public final class DecorAteConfigLoader {
 
         float rotationStep = (float) config.getDouble("interaction.rotation-step-degrees", 45.0);
         boolean ownerOnly = config.getBoolean("interaction.owner-only", true);
+        OwnershipMode ownershipMode = parseOwnershipMode(config.getString("interaction.ownership-mode"), ownerOnly);
+        boolean effectiveOwnerOnly = ownershipMode != OwnershipMode.ANYONE;
         boolean creativeDrop = config.getBoolean("interaction.creative-drop-on-pickup", false);
+
+        ProtectionSettings protectionSettings = loadProtectionSettings(config);
 
         boolean autoCleanup = config.getBoolean("support-block.auto-cleanup", true);
         boolean dropSurvival = config.getBoolean("support-block.drop-survival-items", true);
@@ -61,7 +67,7 @@ public final class DecorAteConfigLoader {
                 autoCleanup,
                 dropSurvival,
                 creativeDrop,
-                ownerOnly,
+                effectiveOwnerOnly,
                 renderChunkRadius,
                 new PlacementMode(modeType, gridDivisions),
                 requireSneak,
@@ -69,7 +75,33 @@ public final class DecorAteConfigLoader {
                 hoverEnabled,
                 hoverIntervalTicks,
                 hoverScale,
-                hoverVerticalOffset
+                hoverVerticalOffset,
+                ownershipMode,
+                protectionSettings
+        );
+    }
+
+    private static OwnershipMode parseOwnershipMode(String rawMode, boolean legacyOwnerOnly) {
+        if (rawMode == null || rawMode.isBlank()) {
+            return legacyOwnerOnly ? OwnershipMode.STRICT_OWNER : OwnershipMode.ANYONE;
+        }
+        try {
+            return OwnershipMode.valueOf(rawMode.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return legacyOwnerOnly ? OwnershipMode.STRICT_OWNER : OwnershipMode.ANYONE;
+        }
+    }
+
+    private static ProtectionSettings loadProtectionSettings(FileConfiguration config) {
+        return new ProtectionSettings(
+                config.getBoolean("protection.enabled", true),
+                config.getBoolean("protection.providers.worldguard", true),
+                config.getBoolean("protection.providers.protectionstones", true),
+                config.getBoolean("protection.providers.protect-ps-stone-block", true),
+                config.getBoolean("protection.non-member-actions.place", false),
+                config.getBoolean("protection.non-member-actions.pickup", false),
+                config.getBoolean("protection.non-member-actions.rotate", false),
+                config.getBoolean("protection.non-member-actions.toggle-pose", false)
         );
     }
 

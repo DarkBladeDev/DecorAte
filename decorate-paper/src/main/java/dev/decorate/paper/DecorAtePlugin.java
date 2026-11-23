@@ -15,6 +15,7 @@ import dev.decorate.core.storage.SqliteStorageProvider;
 import dev.decorate.hooks.papi.DecorAteExpansion;
 import dev.decorate.hooks.papi.NoOpPlaceholderService;
 import dev.decorate.hooks.papi.PapiPlaceholderService;
+import dev.decorate.hooks.protectionstones.ProtectionStonesProtectionHook;
 import dev.decorate.hooks.worldguard.WorldGuardProtectionHook;
 import dev.decorate.packet.PacketEventsDisplayRenderer;
 import dev.decorate.packet.PacketInteractionListener;
@@ -117,8 +118,15 @@ public final class DecorAtePlugin extends JavaPlugin {
         this.placementService = new PlacementService(registry, storage, renderer, profileResolver, settings);
 
         if (worldGuardAvailable && getServer().getPluginManager().isPluginEnabled("WorldGuard")) {
-            placementService.registerProtectionHook(new WorldGuardProtectionHook());
+            placementService.registerProtectionHook(
+                    new WorldGuardProtectionHook(() -> placementService.settings().protectionSettings()));
             getLogger().info("WorldGuard protection hook enabled.");
+        }
+        if (getServer().getPluginManager().isPluginEnabled("ProtectionStones")
+                && isClassPresent("dev.espi.protectionstones.PSRegion")) {
+            placementService.registerProtectionHook(
+                    new ProtectionStonesProtectionHook(() -> placementService.settings().protectionSettings()));
+            getLogger().info("ProtectionStones protection hook enabled.");
         }
 
         TargetedItemLookup targetLookup = new TargetedItemLookup(registry, settings.maxPlaceDistance());

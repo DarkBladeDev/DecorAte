@@ -24,10 +24,31 @@ limits:
 interaction:
   # Angle increment in degrees when right-clicking a placed item
   rotation-step-degrees: 45.0
-  # Restrict pickup/rotate/pose edits to the item owner (unless decorate.bypass.owner)
+  # Ownership rule when interacting with placed items:
+  # STRICT_OWNER (only the item owner), PROTECTION_MEMBERS (owners/members of the covering protection), or ANYONE
+  ownership-mode: STRICT_OWNER
+  # Legacy fallback used when ownership-mode is omitted (true -> STRICT_OWNER, false -> ANYONE)
   owner-only: true
   # If true, picking up a Creative-placed item in Survival drops/returns the item
   creative-drop-on-pickup: false
+
+protection:
+  # Master toggle for area protection checks (WorldGuard, ProtectionStones, and custom hooks)
+  enabled: true
+  providers:
+    # Enable WorldGuard region & custom flags integration
+    worldguard: true
+    # Enable ProtectionStones claim & member integration
+    protectionstones: true
+    # Prevent placing decorations directly onto a ProtectionStones stone block
+    protect-ps-stone-block: true
+  # Default action permissions for players who do NOT belong to a protected area
+  # (always overridden by explicit DecorAte flags set on the region: ALLOW or DENY)
+  non-member-actions:
+    place: false
+    pickup: false
+    rotate: false
+    toggle-pose: false
 
 support-block:
   # Automatically remove placed items when their supporting block breaks, explodes, or is moved by a piston

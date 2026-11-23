@@ -9,6 +9,7 @@ depend:
 softdepend:
   - PlaceholderAPI
   - WorldGuard
+  - ProtectionStones
 
 permissions:
   decorate.place:
@@ -43,4 +44,7 @@ permissions:
     default: op
   decorate.bypass.owner:
     description: Allows editing or removing items placed by other players
+    default: op
+  decorate.bypass.protection:
+    description: Bypasses external area protection hooks (WorldGuard, ProtectionStones)
     default: op

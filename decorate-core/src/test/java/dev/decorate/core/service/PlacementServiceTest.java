@@ -12,9 +12,13 @@ import dev.decorate.api.spi.DisplayRenderer;
 import dev.decorate.api.spi.PlacementProfileResolver;
 import dev.decorate.api.spi.ProfileMatcher;
 import dev.decorate.api.spi.ProfileSource;
+import dev.decorate.api.spi.ProtectionAction;
 import dev.decorate.api.spi.ProtectionHook;
+import dev.decorate.api.spi.ProtectionStatus;
 import dev.decorate.api.spi.StorageProvider;
 import dev.decorate.core.config.DecorateSettings;
+import dev.decorate.core.config.OwnershipMode;
+import dev.decorate.core.config.ProtectionSettings;
 import dev.decorate.core.profile.DefaultProfileResolver;
 import dev.decorate.core.registry.SpatialRegistry;
 import org.bukkit.GameMode;
@@ -167,19 +171,130 @@ class PlacementServiceTest {
             }
 
             @Override
-            public boolean canPlace(Player p, Location location, Block block) {
-                return false;
+            public ProtectionStatus evaluatePlace(Player p, Location location, Block block) {
+                return ProtectionStatus.DENIED;
             }
 
             @Override
-            public boolean canInteract(Player p, PlacedItem item, DecorInteractEvent.Action action) {
-                return false;
+            public ProtectionStatus evaluateInteraction(Player p, PlacedItem item, ProtectionAction action) {
+                return ProtectionStatus.DENIED;
             }
         });
 
         var denied = service.tryPlace(player, supportBlock, BlockFace.UP, new Vec3d(10.5, 65.0, 20.5), stack);
         assertFalse(denied.accepted());
         assertEquals(PlacementService.OutcomeReason.PROTECTED_REGION, denied.reason());
+    }
+
+    @Test
+    void enforcesOwnershipModesProtectionPrecedenceEvictedOwnerAndBypass() {
+        UUID ownerId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        UUID visitorId = UUID.randomUUID();
+        Player owner = mockPlayer(ownerId, "Owner", GameMode.SURVIVAL);
+        Player member = mockPlayer(memberId, "Member", GameMode.SURVIVAL);
+        Player visitor = mockPlayer(visitorId, "Visitor", GameMode.SURVIVAL);
+
+        service.setPlayerPlacementEnabled(ownerId, true);
+        service.setPlayerPlacementEnabled(memberId, true);
+        service.setPlayerPlacementEnabled(visitorId, true);
+
+        // Track mutable membership for the test claim
+        Set<UUID> regionMembers = new java.util.HashSet<>(Set.of(ownerId, memberId));
+        java.util.concurrent.atomic.AtomicBoolean claimActive = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicBoolean visitorFlagAllow = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        service.registerProtectionHook(new ProtectionHook() {
+            @Override
+            public String name() {
+                return "TestClaim";
+            }
+
+            @Override
+            public ProtectionStatus evaluatePlace(Player p, Location location, Block block) {
+                if (!claimActive.get()) {
+                    return ProtectionStatus.UNPROTECTED;
+                }
+                if (regionMembers.contains(p.getUniqueId())) {
+                    return ProtectionStatus.MEMBER_ALLOWED;
+                }
+                return visitorFlagAllow.get() ? ProtectionStatus.FLAG_ALLOWED : ProtectionStatus.DENIED;
+            }
+
+            @Override
+            public ProtectionStatus evaluateInteraction(Player p, PlacedItem item, ProtectionAction action) {
+                if (!claimActive.get()) {
+                    return ProtectionStatus.UNPROTECTED;
+                }
+                if (regionMembers.contains(p.getUniqueId())) {
+                    return ProtectionStatus.MEMBER_ALLOWED;
+                }
+                return visitorFlagAllow.get() ? ProtectionStatus.FLAG_ALLOWED : ProtectionStatus.DENIED;
+            }
+        });
+
+        // Owner places an item inside the claim
+        ItemStack stack = mockItem(Material.PAPER, 3);
+        var placed = service.tryPlace(owner, supportBlock, BlockFace.UP, new Vec3d(10.5, 65.0, 20.5), stack);
+        assertTrue(placed.accepted());
+        UUID itemId = placed.placedItem().id();
+
+        // Visitor is blocked from placing and interacting
+        assertEquals(PlacementService.OutcomeReason.PROTECTED_REGION,
+                service.tryPlace(visitor, supportBlock, BlockFace.UP, new Vec3d(10.2, 65.0, 20.2), stack).reason());
+        assertEquals(PlacementService.OutcomeReason.PROTECTED_REGION,
+                service.handleInteraction(visitor, itemId, DecorInteractEvent.Action.ROTATE).reason());
+
+        // Under STRICT_OWNER, even a claim member cannot interact with owner's item
+        assertEquals(PlacementService.OutcomeReason.NOT_OWNER,
+                service.handleInteraction(member, itemId, DecorInteractEvent.Action.ROTATE).reason());
+
+        // Switch to PROTECTION_MEMBERS: member can now rotate, visitor with FLAG_ALLOWED still blocked by ownership
+        service.updateSettings(withOwnershipMode(OwnershipMode.PROTECTION_MEMBERS));
+        assertTrue(service.handleInteraction(member, itemId, DecorInteractEvent.Action.ROTATE).accepted());
+
+        visitorFlagAllow.set(true);
+        assertEquals(PlacementService.OutcomeReason.NOT_OWNER,
+                service.handleInteraction(visitor, itemId, DecorInteractEvent.Action.ROTATE).reason());
+
+        // Under ANYONE, visitor with FLAG_ALLOWED can rotate
+        service.updateSettings(withOwnershipMode(OwnershipMode.ANYONE));
+        assertTrue(service.handleInteraction(visitor, itemId, DecorInteractEvent.Action.ROTATE).accepted());
+
+        // In wilderness (UNPROTECTED), PROTECTION_MEMBERS falls back to owner-only
+        service.updateSettings(withOwnershipMode(OwnershipMode.PROTECTION_MEMBERS));
+        claimActive.set(false);
+        assertEquals(PlacementService.OutcomeReason.NOT_OWNER,
+                service.handleInteraction(member, itemId, DecorInteractEvent.Action.ROTATE).reason());
+
+        // Re-enable claim and evict the original owner: protection runs before authorship -> PROTECTED_REGION
+        claimActive.set(true);
+        visitorFlagAllow.set(false);
+        regionMembers.remove(ownerId);
+        assertEquals(PlacementService.OutcomeReason.PROTECTED_REGION,
+                service.handleInteraction(owner, itemId, DecorInteractEvent.Action.PICKUP).reason());
+
+        // Player with decorate.bypass.protection bypasses protection hooks (still respects ownership rule)
+        Player adminNonOwner = mockPlayer(UUID.randomUUID(), "Mod", GameMode.SURVIVAL);
+        when(adminNonOwner.hasPermission(PlacementService.PERMISSION_BYPASS_PROTECTION)).thenReturn(true);
+        service.updateSettings(withOwnershipMode(OwnershipMode.STRICT_OWNER));
+        assertEquals(PlacementService.OutcomeReason.NOT_OWNER,
+                service.handleInteraction(adminNonOwner, itemId, DecorInteractEvent.Action.ROTATE).reason());
+
+        when(owner.hasPermission(PlacementService.PERMISSION_BYPASS_PROTECTION)).thenReturn(true);
+        assertTrue(service.handleInteraction(owner, itemId, DecorInteractEvent.Action.PICKUP).accepted());
+    }
+
+    private static DecorateSettings withOwnershipMode(OwnershipMode mode) {
+        DecorateSettings d = DecorateSettings.DEFAULTS;
+        return new DecorateSettings(
+                d.maxPlaceDistance(), d.maxItemsPerBlock(), d.maxItemsPerChunk(), d.defaultPlayerLimit(),
+                d.rotationStepDegrees(), d.autoCleanupOnSupportBreak(), d.dropSurvivalOnAutoCleanup(),
+                d.creativeDropOnPickup(), mode != OwnershipMode.ANYONE, d.renderChunkRadius(),
+                d.defaultPlacementMode(), d.requireSneakForPlace(), d.globalPlacementEnabled(),
+                d.hoverDisplayNameEnabled(), d.hoverCheckIntervalTicks(), d.hoverDisplayScale(),
+                d.hoverVerticalOffset(), mode, ProtectionSettings.DEFAULTS
+        );
     }
 
     @Test

@@ -14,9 +14,12 @@ import dev.decorate.api.model.SurfacePose;
 import dev.decorate.api.model.Vec3d;
 import dev.decorate.api.spi.DisplayRenderer;
 import dev.decorate.api.spi.PlacementProfileResolver;
+import dev.decorate.api.spi.ProtectionAction;
 import dev.decorate.api.spi.ProtectionHook;
+import dev.decorate.api.spi.ProtectionStatus;
 import dev.decorate.api.spi.StorageProvider;
 import dev.decorate.core.config.DecorateSettings;
+import dev.decorate.core.config.OwnershipMode;
 import dev.decorate.core.geometry.PlacementGeometry;
 import dev.decorate.core.profile.PaperItemInspector;
 import dev.decorate.core.registry.SpatialRegistry;
@@ -46,6 +49,7 @@ public final class PlacementService {
 
     public static final String PERMISSION_BYPASS_LIMIT = "decorate.bypass.limit";
     public static final String PERMISSION_BYPASS_OWNER = "decorate.bypass.owner";
+    public static final String PERMISSION_BYPASS_PROTECTION = "decorate.bypass.protection";
 
     private final SpatialRegistry registry;
     private final StorageProvider storage;
@@ -279,10 +283,8 @@ public final class PlacementService {
                 pose.exactPosition().y(),
                 pose.exactPosition().z()
         );
-        for (ProtectionHook hook : protectionHooks) {
-            if (!hook.canPlace(player, targetLoc, supportBlock)) {
-                return PlaceOutcome.rejected(OutcomeReason.PROTECTED_REGION);
-            }
+        if (evaluateProtectionPlace(player, targetLoc, supportBlock) == ProtectionStatus.DENIED) {
+            return PlaceOutcome.rejected(OutcomeReason.PROTECTED_REGION);
         }
 
         ItemStack singleUnit = handItem.clone();
@@ -342,16 +344,17 @@ public final class PlacementService {
         }
         PlacedItem item = existingOpt.get();
 
-        if (settings.ownerOnlyInteraction()
-                && !item.ownerUuid().equals(player.getUniqueId())
-                && !player.hasPermission(PERMISSION_BYPASS_OWNER)) {
-            return InteractOutcome.rejected(OutcomeReason.NOT_OWNER);
+        ProtectionStatus protectionStatus = evaluateProtectionInteract(
+                player,
+                item,
+                ProtectionAction.fromInteractAction(action)
+        );
+        if (protectionStatus == ProtectionStatus.DENIED) {
+            return InteractOutcome.rejected(OutcomeReason.PROTECTED_REGION);
         }
 
-        for (ProtectionHook hook : protectionHooks) {
-            if (!hook.canInteract(player, item, action)) {
-                return InteractOutcome.rejected(OutcomeReason.PROTECTED_REGION);
-            }
+        if (!isInteractionOwnerAllowed(player, item, protectionStatus)) {
+            return InteractOutcome.rejected(OutcomeReason.NOT_OWNER);
         }
 
         SurfacePose nextPose = switch (action) {
@@ -490,6 +493,53 @@ public final class PlacementService {
             return false;
         }
         return true;
+    }
+
+    private ProtectionStatus evaluateProtectionPlace(Player player, Location targetLoc, Block supportBlock) {
+        if (!settings.protectionSettings().enabled() || player.hasPermission(PERMISSION_BYPASS_PROTECTION)) {
+            return ProtectionStatus.UNPROTECTED;
+        }
+        ProtectionStatus aggregate = ProtectionStatus.UNPROTECTED;
+        for (ProtectionHook hook : protectionHooks) {
+            aggregate = combineProtectionStatus(aggregate, hook.evaluatePlace(player, targetLoc, supportBlock));
+            if (aggregate == ProtectionStatus.DENIED) {
+                return ProtectionStatus.DENIED;
+            }
+        }
+        return aggregate;
+    }
+
+    private ProtectionStatus evaluateProtectionInteract(Player player, PlacedItem item, ProtectionAction action) {
+        if (!settings.protectionSettings().enabled() || player.hasPermission(PERMISSION_BYPASS_PROTECTION)) {
+            return ProtectionStatus.UNPROTECTED;
+        }
+        ProtectionStatus aggregate = ProtectionStatus.UNPROTECTED;
+        for (ProtectionHook hook : protectionHooks) {
+            aggregate = combineProtectionStatus(aggregate, hook.evaluateInteraction(player, item, action));
+            if (aggregate == ProtectionStatus.DENIED) {
+                return ProtectionStatus.DENIED;
+            }
+        }
+        return aggregate;
+    }
+
+    /**
+     * Combines multiple hook outcomes by precedence:
+     * {@code DENIED > MEMBER_ALLOWED > FLAG_ALLOWED > UNPROTECTED}.
+     */
+    static ProtectionStatus combineProtectionStatus(ProtectionStatus current, ProtectionStatus next) {
+        return ProtectionStatus.combine(current, next);
+    }
+
+    private boolean isInteractionOwnerAllowed(Player player, PlacedItem item, ProtectionStatus protectionStatus) {
+        if (item.ownerUuid().equals(player.getUniqueId()) || player.hasPermission(PERMISSION_BYPASS_OWNER)) {
+            return true;
+        }
+        return switch (settings.ownershipMode()) {
+            case ANYONE -> true;
+            case PROTECTION_MEMBERS -> protectionStatus == ProtectionStatus.MEMBER_ALLOWED;
+            case STRICT_OWNER -> false;
+        };
     }
 
     private void decrementOwnerCount(UUID ownerUuid) {
