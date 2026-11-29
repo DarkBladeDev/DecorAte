@@ -17,15 +17,19 @@ The system SHALL allow players to place the item held in their main hand onto an
 - **THEN** el sistema cancela la colocación y notifica al jugador mediante un mensaje configurable sin consumir el item
 
 ### Requirement: Posicionamiento continuo y sub-grid snap opcional
-The system SHALL default to continuous free placement on the targeted surface face and SHALL support an optional configurable sub-grid snap mode per player.
+The system SHALL default to continuous free placement on the targeted surface face—preserving the actual raycast surface coordinate along the face normal for both full and partial-height/partial-width blocks—and SHALL support an optional configurable sub-grid snap mode per player.
 
 #### Scenario: Colocación en modo libre continuo
 - **WHEN** el jugador tiene activo el modo libre y coloca un item sobre la cara de un bloque
-- **THEN** la posición almacenada del item coincide con las coordenadas continuas del punto de impacto proyectado sobre esa cara
+- **THEN** la posición almacenada del item coincide con las coordenadas continuas del punto de impacto proyectado sobre esa cara más el desplazamiento normal configurado
 
 #### Scenario: Colocación con sub-grid snap activo
 - **WHEN** el jugador activa el modo sub-grid snap (por ejemplo con granularidad `1/16` o `1/8` de bloque) y coloca un item
-- **THEN** las coordenadas tangentes a la cara del bloque se redondean al punto de sub-grilla más cercano manteniendo la coordenada normal apoyada sobre la superficie
+- **THEN** las coordenadas tangentes a la cara del bloque se redondean al punto de sub-grilla más cercano manteniendo la coordenada normal apoyada sobre la superficie real impactada
+
+#### Scenario: Colocación sobre bloques no completos (losas, placas, escotillas, alfombras y caras parciales)
+- **WHEN** un jugador coloca un item sobre una superficie cuya posición normal no coincide con el borde exterior `0.0` o `1.0` del cubo de bloque (como una losa inferior a `+0.5`, una escotilla cerrada abajo a `+0.1875`, una placa de presión o alfombra a `+0.0625`, o una cara lateral/inferior retraída)
+- **THEN** la coordenada normal almacenada del item se calcula a partir del punto de impacto real del raycast dentro del bloque de soporte más `normalOffset` en la dirección normal de la cara, evitando que el item flote a la altura de un bloque completo tanto en modo libre como en modo `SNAP`
 
 ### Requirement: Manejo de inventario en Supervivencia y Creativo
 The system SHALL consume one item from the player's hand on placement and return the exact item on removal in Survival or Adventure mode, and SHALL preserve the held stack in Creative mode.
@@ -74,3 +78,14 @@ The system SHALL support both a per-player session placement toggle (disabled by
 #### Scenario: Reinicio de sesión personal al desconectarse y recarga global
 - **WHEN** un jugador con el toggle personal en `on` se desconecta del servidor y vuelve a conectarse, o un administrador ejecuta `/decorate reload`
 - **THEN** el jugador reconectado inicia con su colocación personal deshabilitada por defecto y `/decorate reload` re-sincroniza el estado global con `placement.enabled` en `config.yml`
+
+### Requirement: Passthrough programático para ítems gestionados por plugins externos
+El sistema SHALL permitir que plugins externos registren un `PlacementEligibilityHook` en `DecorAteApi` para indicar que un ítem o bloque de interacción debe omitir la colocación decorativa (`PASS_THROUGH`), dejando `PlayerInteractEvent` sin cancelar y sin emitir mensajes de rechazo.
+
+#### Scenario: Ítem externo con passthrough evita cancelar colocación nativa
+- **WHEN** un jugador con `/decorate toggle` activo hace `Shift + Clic derecho` sobre un bloque sosteniendo un ítem rechazado con `PASS_THROUGH` por un `PlacementEligibilityHook` registrado
+- **THEN** `DecorAte` ignora el trigger sin cancelar el evento ni enviar mensajes de error, permitiendo que el plugin externo o Minecraft ejecuten su colocación normal
+
+#### Scenario: Ítem decorativo normal continúa validándose con normalidad
+- **WHEN** ningún `PlacementEligibilityHook` devuelve `PASS_THROUGH` para el ítem sostenido
+- **THEN** `PlacementService` ejecuta la resolución de perfil, límites, protecciones y `DecorPlaceEvent` de forma estándar

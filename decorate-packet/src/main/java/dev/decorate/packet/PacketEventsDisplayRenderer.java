@@ -8,13 +8,18 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import dev.decorate.api.model.PlacedItem;
+import dev.decorate.api.model.PlacementProfile;
 import dev.decorate.api.model.Vec3d;
+import dev.decorate.api.spi.DisplayItemTransformer;
 import dev.decorate.api.spi.DisplayRenderer;
+import dev.decorate.api.spi.PlacementProfileResolver;
 import dev.decorate.core.geometry.PlacementGeometry;
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.List;
@@ -24,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
@@ -39,6 +45,8 @@ public final class PacketEventsDisplayRenderer implements DisplayRenderer {
     private final IntSupplier entityIdSupplier;
     private final Supplier<Collection<? extends Player>> onlinePlayersSupplier;
     private final BiPredicate<Player, PlacedItem> observerFilter;
+    private final @Nullable PlacementProfileResolver profileResolver;
+    private final List<DisplayItemTransformer> displayTransformers = new CopyOnWriteArrayList<>();
 
     private final Map<UUID, VirtualEntityPair> entitiesByItem = new ConcurrentHashMap<>();
     private final Map<Integer, UUID> itemByInteractionEntityId = new ConcurrentHashMap<>();
@@ -47,13 +55,19 @@ public final class PacketEventsDisplayRenderer implements DisplayRenderer {
     private final Map<UUID, ActiveHoverLabel> hoverLabelsByPlayer = new ConcurrentHashMap<>();
 
     public PacketEventsDisplayRenderer(BiPredicate<Player, PlacedItem> observerFilter) {
-        this(
-                PacketSender.PACKET_EVENTS,
-                new PacketMetadataBuilder(PacketEventsDisplayRenderer::convertSerializedItem),
-                SpigotReflectionUtil::generateEntityId,
-                Bukkit::getOnlinePlayers,
-                observerFilter
-        );
+        this(observerFilter, null);
+    }
+
+    public PacketEventsDisplayRenderer(
+            BiPredicate<Player, PlacedItem> observerFilter,
+            @Nullable PlacementProfileResolver profileResolver
+    ) {
+        this.packetSender = PacketSender.PACKET_EVENTS;
+        this.profileResolver = profileResolver;
+        this.metadataBuilder = PacketMetadataBuilder.forPlacedItems(this::convertPlacedItem);
+        this.entityIdSupplier = SpigotReflectionUtil::generateEntityId;
+        this.onlinePlayersSupplier = Bukkit::getOnlinePlayers;
+        this.observerFilter = Objects.requireNonNull(observerFilter, "observerFilter must not be null");
     }
 
     public PacketEventsDisplayRenderer(
@@ -63,11 +77,27 @@ public final class PacketEventsDisplayRenderer implements DisplayRenderer {
             Supplier<Collection<? extends Player>> onlinePlayersSupplier,
             BiPredicate<Player, PlacedItem> observerFilter
     ) {
+        this(packetSender, metadataBuilder, entityIdSupplier, onlinePlayersSupplier, observerFilter, null);
+    }
+
+    public PacketEventsDisplayRenderer(
+            PacketSender packetSender,
+            PacketMetadataBuilder metadataBuilder,
+            IntSupplier entityIdSupplier,
+            Supplier<Collection<? extends Player>> onlinePlayersSupplier,
+            BiPredicate<Player, PlacedItem> observerFilter,
+            @Nullable PlacementProfileResolver profileResolver
+    ) {
         this.packetSender = Objects.requireNonNull(packetSender, "packetSender must not be null");
         this.metadataBuilder = Objects.requireNonNull(metadataBuilder, "metadataBuilder must not be null");
         this.entityIdSupplier = Objects.requireNonNull(entityIdSupplier, "entityIdSupplier must not be null");
         this.onlinePlayersSupplier = Objects.requireNonNull(onlinePlayersSupplier, "onlinePlayersSupplier must not be null");
         this.observerFilter = Objects.requireNonNull(observerFilter, "observerFilter must not be null");
+        this.profileResolver = profileResolver;
+    }
+
+    public void registerDisplayTransformer(DisplayItemTransformer transformer) {
+        displayTransformers.add(Objects.requireNonNull(transformer, "transformer must not be null"));
     }
 
     @Override
@@ -311,9 +341,34 @@ public final class PacketEventsDisplayRenderer implements DisplayRenderer {
         return Optional.ofNullable(entitiesByItem.get(itemId));
     }
 
-    private static ItemStack convertSerializedItem(byte[] bytes) {
-        org.bukkit.inventory.ItemStack bukkitStack = org.bukkit.inventory.ItemStack.deserializeBytes(bytes);
-        return SpigotConversionUtil.fromBukkitItemStack(bukkitStack);
+    private ItemStack convertPlacedItem(PlacedItem item) {
+        org.bukkit.inventory.ItemStack bukkitStack = org.bukkit.inventory.ItemStack.deserializeBytes(item.serializedItem());
+        org.bukkit.inventory.ItemStack transformed = applyDisplayTransforms(item, bukkitStack);
+        return SpigotConversionUtil.fromBukkitItemStack(transformed);
+    }
+
+    org.bukkit.inventory.ItemStack applyDisplayTransforms(
+            PlacedItem item,
+            org.bukkit.inventory.ItemStack bukkitStack
+    ) {
+        org.bukkit.inventory.ItemStack current = bukkitStack;
+        if (profileResolver != null) {
+            Optional<PlacementProfile> profileOpt = profileResolver.findById(item.resolvedProfileId());
+            if (profileOpt.isPresent() && profileOpt.get().optionalDisplayItemModel().isPresent()) {
+                String modelKey = profileOpt.get().optionalDisplayItemModel().get();
+                try {
+                    current.setData(DataComponentTypes.ITEM_MODEL, net.kyori.adventure.key.Key.key(modelKey));
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        for (DisplayItemTransformer transformer : displayTransformers) {
+            org.bukkit.inventory.ItemStack next = transformer.transform(item, current);
+            if (next != null) {
+                current = next;
+            }
+        }
+        return current;
     }
 
     public record VirtualEntityPair(

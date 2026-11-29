@@ -39,6 +39,7 @@ class YamlProfileResolverTest {
                       item_model: "decor:taza_cafe"
                     allowed_faces: [UP]
                     display_transform: FIXED
+                    display_item_model: "decor:display/taza_cafe"
                     scale: [0.75, 0.75, 0.75]
                     hitbox:
                       width: 0.3
@@ -71,6 +72,7 @@ class YamlProfileResolverTest {
         assertEquals(0.75f, taza.scale().x());
         assertTrue(taza.allowsFace(SurfaceFace.UP));
         assertFalse(taza.allowsFace(SurfaceFace.NORTH));
+        assertEquals("decor:display/taza_cafe", taza.optionalDisplayItemModel().orElseThrow());
         assertTrue(taza.optionalItemTemplate().isPresent());
 
         // Wildcard matches other items in namespace

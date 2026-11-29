@@ -86,4 +86,27 @@ public record PlacedItem(
                 createdAtMillis
         );
     }
+
+    /**
+     * Returns a copy of this placed item with updated serialized item payload and display label.
+     *
+     * @param updatedSerializedItem new serialized Bukkit item bytes
+     * @param updatedDisplayKey updated descriptive display key (or existing if null)
+     * @return updated placed item
+     */
+    public PlacedItem withSerializedItem(byte[] updatedSerializedItem, String updatedDisplayKey) {
+        return new PlacedItem(
+                id,
+                world,
+                supportBlock,
+                pose,
+                ownerUuid,
+                ownerName,
+                creativePlaced,
+                updatedSerializedItem,
+                resolvedProfileId,
+                updatedDisplayKey != null ? updatedDisplayKey : itemDisplayKey,
+                createdAtMillis
+        );
+    }
 }

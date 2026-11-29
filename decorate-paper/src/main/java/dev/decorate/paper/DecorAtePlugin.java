@@ -112,7 +112,8 @@ public final class DecorAtePlugin extends JavaPlugin {
         this.renderer = new PacketEventsDisplayRenderer((player, item) ->
                 player.getWorld().getName().equals(item.world())
                         && visibilityManager != null
-                        && visibilityManager.isChunkVisibleToPlayer(player.getUniqueId(), item.chunk()));
+                        && visibilityManager.isChunkVisibleToPlayer(player.getUniqueId(), item.chunk()),
+                profileResolver);
 
         this.visibilityManager = new ChunkVisibilityManager(registry, storage, renderer, settings.renderChunkRadius());
         this.placementService = new PlacementService(registry, storage, renderer, profileResolver, settings);
@@ -156,6 +157,7 @@ public final class DecorAtePlugin extends JavaPlugin {
         pm.registerEvents(new VisibilityLifecycleListener(visibilityManager, storage, placementService, mainThread), this);
 
         this.hoverDisplayNameController = new HoverDisplayNameController(targetLookup, renderer, settings);
+        this.placementService.setOnItemUpdated(hoverDisplayNameController::evict);
         pm.registerEvents(hoverDisplayNameController, this);
         scheduleHoverTask(settings);
 

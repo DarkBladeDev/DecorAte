@@ -105,4 +105,43 @@ class DomainModelTest {
         assertEquals(dev.decorate.api.spi.ProtectionAction.TOGGLE_POSE,
                 dev.decorate.api.spi.ProtectionAction.fromInteractAction(dev.decorate.api.event.DecorInteractEvent.Action.TOGGLE_POSE));
     }
+
+    @Test
+    void placementProfileSupportsOptionalDisplayItemModelAndWithSerializedItemCopiesDefensively() {
+        PlacementProfile withDisplay = new PlacementProfile(
+                "wine_glass",
+                500,
+                true,
+                java.util.EnumSet.of(SurfaceFace.UP),
+                DisplayTransformType.FIXED,
+                Vec3f.ONE,
+                0.325,
+                0.0f,
+                PoseMode.UPRIGHT,
+                0.3f,
+                0.35f,
+                null,
+                null,
+                "brewery:display/wine_in_glass"
+        );
+        assertEquals("brewery:display/wine_in_glass", withDisplay.optionalDisplayItemModel().orElseThrow());
+
+        PlacedItem placed = new PlacedItem(
+                UUID.randomUUID(),
+                "world",
+                new BlockCoordinate("world", 0, 64, 0),
+                new SurfacePose(new Vec3d(0.5, 65.325, 0.5), SurfaceFace.UP, 0f, PoseMode.UPRIGHT, Vec3f.ONE, DisplayTransformType.FIXED, 0.3f, 0.35f),
+                UUID.randomUUID(),
+                "Steve",
+                false,
+                new byte[] {1, 2},
+                "wine_glass",
+                "brewery:item/wine_glass_empty",
+                100L
+        );
+        PlacedItem updated = placed.withSerializedItem(new byte[] {9, 8}, "brewery:item/wine_in_glass");
+        assertArrayEquals(new byte[] {9, 8}, updated.serializedItem());
+        assertEquals("brewery:item/wine_in_glass", updated.itemDisplayKey());
+        assertArrayEquals(new byte[] {1, 2}, placed.serializedItem());
+    }
 }

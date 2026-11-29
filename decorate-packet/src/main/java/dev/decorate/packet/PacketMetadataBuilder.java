@@ -50,9 +50,24 @@ public final class PacketMetadataBuilder {
     public static final int INTERACTION_RESPONSIVE_INDEX = 10;
 
     private final Function<byte[], ItemStack> itemConverter;
+    private final Function<PlacedItem, ItemStack> placedItemConverter;
 
     public PacketMetadataBuilder(Function<byte[], ItemStack> itemConverter) {
         this.itemConverter = Objects.requireNonNull(itemConverter, "itemConverter must not be null");
+        this.placedItemConverter = null;
+    }
+
+    public static PacketMetadataBuilder forPlacedItems(Function<PlacedItem, ItemStack> placedItemConverter) {
+        Objects.requireNonNull(placedItemConverter, "placedItemConverter must not be null");
+        return new PacketMetadataBuilder(bytes -> null, placedItemConverter);
+    }
+
+    private PacketMetadataBuilder(
+            Function<byte[], ItemStack> itemConverter,
+            Function<PlacedItem, ItemStack> placedItemConverter
+    ) {
+        this.itemConverter = itemConverter;
+        this.placedItemConverter = placedItemConverter;
     }
 
     /**
@@ -65,7 +80,9 @@ public final class PacketMetadataBuilder {
     public List<EntityData<?>> buildItemDisplayMetadata(PlacedItem item, int interpolationTicks) {
         SurfacePose pose = item.pose();
         Quaternion4 rot = PlacementGeometry.computeDisplayRotation(pose);
-        ItemStack peItem = itemConverter.apply(item.serializedItem());
+        ItemStack peItem = placedItemConverter != null
+                ? placedItemConverter.apply(item)
+                : itemConverter.apply(item.serializedItem());
 
         List<EntityData<?>> data = new ArrayList<>(10);
         data.add(new EntityData<>(DISPLAY_INTERPOLATION_DELAY_INDEX, EntityDataTypes.INT, 0));

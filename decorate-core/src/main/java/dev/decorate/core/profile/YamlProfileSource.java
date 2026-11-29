@@ -113,6 +113,7 @@ public final class YamlProfileSource implements ProfileSource {
         float hitboxWidth = hitboxSec != null ? (float) hitboxSec.getDouble("width", 0.35) : 0.35f;
         float hitboxHeight = hitboxSec != null ? (float) hitboxSec.getDouble("height", 0.35) : 0.35f;
         Integer snapOverride = section.contains("snap_override") ? section.getInt("snap_override") : null;
+        String displayItemModel = section.getString("display_item_model");
 
         ItemTemplate itemTemplate = null;
         ConfigurationSection itemSec = section.getConfigurationSection("item");
@@ -133,7 +134,8 @@ public final class YamlProfileSource implements ProfileSource {
                 hitboxWidth,
                 hitboxHeight,
                 snapOverride,
-                itemTemplate
+                itemTemplate,
+                displayItemModel
         );
 
         CompositeProfileMatcher matcher = new CompositeProfileMatcher(

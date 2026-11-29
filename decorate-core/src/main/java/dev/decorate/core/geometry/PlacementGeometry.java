@@ -49,20 +49,17 @@ public final class PlacementGeometry {
         double offset = profile.normalOffset();
 
         double x = switch (face) {
-            case EAST -> supportBlock.x() + 1.0 + offset;
-            case WEST -> supportBlock.x() - offset;
+            case EAST, WEST -> projectNormal(hitPoint.x(), supportBlock.x(), face.normalX(), offset);
             default -> projectTangent(hitPoint.x(), supportBlock.x(), useSnap, divisions);
         };
 
         double y = switch (face) {
-            case UP -> supportBlock.y() + 1.0 + offset;
-            case DOWN -> supportBlock.y() - offset;
+            case UP, DOWN -> projectNormal(hitPoint.y(), supportBlock.y(), face.normalY(), offset);
             default -> projectTangent(hitPoint.y(), supportBlock.y(), useSnap, divisions);
         };
 
         double z = switch (face) {
-            case SOUTH -> supportBlock.z() + 1.0 + offset;
-            case NORTH -> supportBlock.z() - offset;
+            case SOUTH, NORTH -> projectNormal(hitPoint.z(), supportBlock.z(), face.normalZ(), offset);
             default -> projectTangent(hitPoint.z(), supportBlock.z(), useSnap, divisions);
         };
 
@@ -207,13 +204,21 @@ public final class PlacementGeometry {
         return facing.multiply(roll);
     }
 
+    private static double projectNormal(double worldCoord, int blockCoord, int normalDir, double offset) {
+        return blockCoord + clampLocal(worldCoord, blockCoord) + (normalDir * offset);
+    }
+
     private static double projectTangent(double worldCoord, int blockCoord, boolean snap, int divisions) {
-        double clampedLocal = Math.max(0.0, Math.min(1.0, worldCoord - blockCoord));
+        double clampedLocal = clampLocal(worldCoord, blockCoord);
         if (!snap) {
             return blockCoord + clampedLocal;
         }
         double snappedLocal = Math.round(clampedLocal * divisions) / (double) divisions;
         return blockCoord + snappedLocal;
+    }
+
+    private static double clampLocal(double worldCoord, int blockCoord) {
+        return Math.max(0.0, Math.min(1.0, worldCoord - blockCoord));
     }
 
     private static float quantizeCardinalOrKeep(float angle) {

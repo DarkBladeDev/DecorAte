@@ -13,6 +13,7 @@ import dev.decorate.api.model.SurfaceFace;
 import dev.decorate.api.model.SurfacePose;
 import dev.decorate.api.model.Vec3d;
 import dev.decorate.api.spi.DisplayRenderer;
+import dev.decorate.api.spi.PlacementEligibilityHook;
 import dev.decorate.api.spi.PlacementProfileResolver;
 import dev.decorate.api.spi.ProtectionAction;
 import dev.decorate.api.spi.ProtectionHook;
@@ -40,6 +41,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Core orchestration service handling placement, interaction (pickup/rotate/pose toggle),
@@ -58,11 +60,13 @@ public final class PlacementService {
     private final ItemStackCodec itemCodec;
     private final EventDispatcher eventDispatcher;
     private final List<ProtectionHook> protectionHooks = new CopyOnWriteArrayList<>();
+    private final List<PlacementEligibilityHook> eligibilityHooks = new CopyOnWriteArrayList<>();
     private final Map<UUID, PlacementMode> playerModes = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> playerTotalCounts = new ConcurrentHashMap<>();
     private final Set<UUID> enabledPlacementPlayers = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean globalEnabled;
     private volatile DecorateSettings settings;
+    private volatile @Nullable Consumer<UUID> onItemUpdated;
 
     public PlacementService(
             SpatialRegistry registry,
@@ -104,6 +108,35 @@ public final class PlacementService {
 
     public void registerProtectionHook(ProtectionHook hook) {
         protectionHooks.add(Objects.requireNonNull(hook, "hook must not be null"));
+    }
+
+    public void registerEligibilityHook(PlacementEligibilityHook hook) {
+        eligibilityHooks.add(Objects.requireNonNull(hook, "hook must not be null"));
+    }
+
+    public void setOnItemUpdated(@Nullable Consumer<UUID> callback) {
+        this.onItemUpdated = callback;
+    }
+
+    /**
+     * Atomically updates a loaded placed item across spatial registry, persistence, and live viewers.
+     *
+     * @param updated updated placed item record
+     * @return true if the item existed and was updated
+     */
+    public boolean updatePlacedItem(PlacedItem updated) {
+        Objects.requireNonNull(updated, "updated must not be null");
+        if (registry.findById(updated.id()).isEmpty()) {
+            return false;
+        }
+        registry.put(updated);
+        storage.save(updated);
+        Consumer<UUID> callback = this.onItemUpdated;
+        if (callback != null) {
+            callback.accept(updated.id());
+        }
+        renderer.broadcastUpdate(updated);
+        return true;
     }
 
     public PlacementMode getPlayerMode(UUID playerId) {
@@ -232,6 +265,12 @@ public final class PlacementService {
         }
         if (handItem == null || isAir(handItem.getType()) || handItem.getAmount() <= 0) {
             return PlaceOutcome.rejected(OutcomeReason.INVALID_ITEM);
+        }
+
+        for (PlacementEligibilityHook hook : eligibilityHooks) {
+            if (hook.evaluate(player, supportBlock, blockFace, handItem) == PlacementEligibilityHook.Result.PASS_THROUGH) {
+                return PlaceOutcome.rejected(OutcomeReason.PASS_THROUGH);
+            }
         }
 
         SurfaceFace face;
@@ -564,6 +603,7 @@ public final class PlacementService {
         PLAYER_LIMIT_REACHED,
         PROTECTED_REGION,
         EVENT_CANCELLED,
+        PASS_THROUGH,
         NOT_FOUND,
         NOT_OWNER,
         GLOBAL_DISABLED,

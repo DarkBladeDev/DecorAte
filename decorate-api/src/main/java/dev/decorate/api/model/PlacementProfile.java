@@ -21,6 +21,7 @@ import java.util.Set;
  * @param hitboxHeight interaction hitbox height
  * @param snapDivisionsOverride optional profile-level snap grid override
  * @param itemTemplate optional template enabling {@code /decorate give} synthesis
+ * @param displayItemModel optional {@code minecraft:item_model} key applied solely on virtual displays
  */
 public record PlacementProfile(
         String id,
@@ -35,7 +36,8 @@ public record PlacementProfile(
         float hitboxWidth,
         float hitboxHeight,
         Integer snapDivisionsOverride,
-        ItemTemplate itemTemplate
+        ItemTemplate itemTemplate,
+        String displayItemModel
 ) {
 
     /** Global fallback profile when no specific profile matches. */
@@ -52,8 +54,31 @@ public record PlacementProfile(
             0.35f,
             0.35f,
             null,
+            null,
             null
     );
+
+    public PlacementProfile(
+            String id,
+            int priority,
+            boolean placeable,
+            Set<SurfaceFace> allowedFaces,
+            DisplayTransformType displayTransform,
+            Vec3f scale,
+            double normalOffset,
+            float rotationOffsetDegrees,
+            PoseMode defaultPose,
+            float hitboxWidth,
+            float hitboxHeight,
+            Integer snapDivisionsOverride,
+            ItemTemplate itemTemplate
+    ) {
+        this(
+                id, priority, placeable, allowedFaces, displayTransform, scale,
+                normalOffset, rotationOffsetDegrees, defaultPose, hitboxWidth, hitboxHeight,
+                snapDivisionsOverride, itemTemplate, null
+        );
+    }
 
     public PlacementProfile {
         Objects.requireNonNull(id, "id must not be null");
@@ -72,6 +97,16 @@ public record PlacementProfile(
         if (snapDivisionsOverride != null && (snapDivisionsOverride < 1 || snapDivisionsOverride > 64)) {
             throw new IllegalArgumentException("snapDivisionsOverride must be between 1 and 64");
         }
+        displayItemModel = (displayItemModel == null || displayItemModel.isBlank()) ? null : displayItemModel.trim();
+    }
+
+    /**
+     * Returns the optional display-only {@code item_model} override key.
+     *
+     * @return optional display item model key
+     */
+    public Optional<String> optionalDisplayItemModel() {
+        return Optional.ofNullable(displayItemModel);
     }
 
     /**

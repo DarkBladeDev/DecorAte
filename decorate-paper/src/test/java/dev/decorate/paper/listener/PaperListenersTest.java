@@ -263,4 +263,39 @@ class PaperListenersTest {
         listener.onPlayerQuit(new PlayerQuitEvent(player, net.kyori.adventure.text.Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
         assertFalse(placementService.isPlayerPlacementEnabled(playerId));
     }
+
+    @Test
+    void eligibilityHookPassThroughLeavesPlayerInteractUncancelledAndSilent() {
+        MessageService messages = new MessageService(new YamlConfiguration(), new NoOpPlaceholderService());
+        PlacementTriggerListener triggerListener = new PlacementTriggerListener(placementService, messages);
+
+        UUID playerId = UUID.randomUUID();
+        Player player = mock(Player.class);
+        when(player.getUniqueId()).thenReturn(playerId);
+        when(player.getName()).thenReturn("Builder");
+        when(player.getGameMode()).thenReturn(GameMode.SURVIVAL);
+        when(player.isSneaking()).thenReturn(true);
+        when(player.hasPermission(PlacementTriggerListener.PERMISSION_PLACE)).thenReturn(true);
+        when(player.getLocation()).thenReturn(new Location(world, 4, 65, 9));
+        when(player.rayTraceBlocks(anyDouble(), any())).thenReturn(
+                new RayTraceResult(new Vector(4.5, 65.0, 8.5), block, BlockFace.UP));
+
+        ItemStack stationItem = mock(ItemStack.class);
+        when(stationItem.getType()).thenReturn(Material.BARREL);
+        when(stationItem.getAmount()).thenReturn(1);
+
+        placementService.setPlayerPlacementEnabled(playerId, true);
+        placementService.registerEligibilityHook((p, b, f, stack) ->
+                stack.getType() == Material.BARREL
+                        ? dev.decorate.api.spi.PlacementEligibilityHook.Result.PASS_THROUGH
+                        : dev.decorate.api.spi.PlacementEligibilityHook.Result.ALLOW);
+
+        PlayerInteractEvent interactEvent = new PlayerInteractEvent(
+                player, Action.RIGHT_CLICK_BLOCK, stationItem, block, BlockFace.UP, EquipmentSlot.HAND);
+        triggerListener.onPlayerInteract(interactEvent);
+
+        assertFalse(interactEvent.useInteractedBlock() == org.bukkit.event.Event.Result.DENY);
+        assertEquals(0, registry.countBySupportBlock(new BlockCoordinate("world", 4, 64, 8)));
+        verify(player, never()).sendMessage(any(net.kyori.adventure.text.Component.class));
+    }
 }

@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -386,6 +387,62 @@ class PlacementServiceTest {
         service.updateSettings(DecorateSettings.DEFAULTS);
         assertTrue(service.isGlobalEnabled());
         assertTrue(service.handleInteraction(player, itemId, DecorInteractEvent.Action.PICKUP).accepted());
+    }
+
+    @Test
+    void placesItemsAtActualPartialBlockSurfaceHeightInFreeAndSnapModes() {
+        Player player = mockPlayer(UUID.randomUUID(), "Steve", GameMode.SURVIVAL);
+        service.setPlayerPlacementEnabled(player.getUniqueId(), true);
+        ItemStack stack = mockItem(Material.PAPER, 5);
+        double offset = PlacementProfile.DEFAULT.normalOffset();
+
+        // Bottom slab at y = 64.5 (FREE)
+        var slabPlace = service.tryPlace(player, supportBlock, BlockFace.UP, new Vec3d(10.33, 64.5, 20.77), stack);
+        assertTrue(slabPlace.accepted());
+        assertEquals(64.5 + offset, slabPlace.placedItem().pose().exactPosition().y(), 1e-6);
+        assertEquals(new BlockCoordinate("world", 10, 64, 20), slabPlace.placedItem().supportBlock());
+
+        // Pressure plate / carpet at y = 64.0625 (SNAP 1/16)
+        service.setPlayerMode(player.getUniqueId(), new dev.decorate.api.model.PlacementMode(
+                dev.decorate.api.model.PlacementMode.Mode.SNAP, 16
+        ));
+        var platePlace = service.tryPlace(player, supportBlock, BlockFace.UP, new Vec3d(10.30, 64.0625, 20.68), stack);
+        assertTrue(platePlace.accepted());
+        assertEquals(10.3125, platePlace.placedItem().pose().exactPosition().x(), 1e-6);
+        assertEquals(64.0625 + offset, platePlace.placedItem().pose().exactPosition().y(), 1e-6);
+        assertEquals(20.6875, platePlace.placedItem().pose().exactPosition().z(), 1e-6);
+    }
+
+    @Test
+    void placementEligibilityHookReturnsPassThroughAndUpdatePlacedItemSyncsState() {
+        Player player = mockPlayer(UUID.randomUUID(), "Alex", GameMode.SURVIVAL);
+        service.setPlayerPlacementEnabled(player.getUniqueId(), true);
+
+        ItemStack stationItem = mockItem(Material.BARREL, 1);
+        ItemStack bottleItem = mockItem(Material.GLASS_BOTTLE, 2);
+
+        service.registerEligibilityHook((p, block, face, stack) ->
+                stack.getType() == Material.BARREL
+                        ? dev.decorate.api.spi.PlacementEligibilityHook.Result.PASS_THROUGH
+                        : dev.decorate.api.spi.PlacementEligibilityHook.Result.ALLOW);
+
+        var passOutcome = service.tryPlace(player, supportBlock, BlockFace.UP, new Vec3d(10.5, 65.0, 20.5), stationItem);
+        assertFalse(passOutcome.accepted());
+        assertEquals(PlacementService.OutcomeReason.PASS_THROUGH, passOutcome.reason());
+        assertEquals(1, stationItem.getAmount());
+
+        var placeOutcome = service.tryPlace(player, supportBlock, BlockFace.UP, new Vec3d(10.5, 65.0, 20.5), bottleItem);
+        assertTrue(placeOutcome.accepted());
+        PlacedItem placed = placeOutcome.placedItem();
+
+        java.util.List<UUID> evictedIds = new java.util.ArrayList<>();
+        service.setOnItemUpdated(evictedIds::add);
+
+        PlacedItem updated = placed.withSerializedItem(new byte[] {9, 9, 9}, "brewery:item/wine_in_glass");
+        assertTrue(service.updatePlacedItem(updated));
+        assertEquals(List.of(placed.id()), evictedIds);
+        assertArrayEquals(new byte[] {9, 9, 9}, registry.findById(placed.id()).orElseThrow().serializedItem());
+        verify(renderer, times(1)).broadcastUpdate(updated);
     }
 
     private Player mockPlayer(UUID id, String name, GameMode mode) {

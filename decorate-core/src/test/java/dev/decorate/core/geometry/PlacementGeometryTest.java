@@ -61,6 +61,73 @@ class PlacementGeometryTest {
     }
 
     @Test
+    void partialBlocksPreserveActualNormalSurfaceInFreeAndSnapModes() {
+        BlockCoordinate block = new BlockCoordinate("world", 10, 64, 20);
+        double offset = PlacementProfile.DEFAULT.normalOffset();
+        PlacementMode snap16 = new PlacementMode(PlacementMode.Mode.SNAP, 16);
+
+        // Bottom slab (height 0.5) in free mode
+        Vec3d slab = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.UP, new Vec3d(10.33, 64.5, 20.77), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(10.33, slab.x(), 1e-6);
+        assertEquals(64.5 + offset, slab.y(), 1e-6);
+        assertEquals(20.77, slab.z(), 1e-6);
+
+        // Closed bottom trapdoor (height 3/16 = 0.1875) in snap mode: tangent snaps, normal stays exact
+        Vec3d trapdoor = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.UP, new Vec3d(10.30, 64.1875, 20.68), PlacementProfile.DEFAULT, snap16
+        );
+        assertEquals(10.3125, trapdoor.x(), 1e-6);
+        assertEquals(64.1875 + offset, trapdoor.y(), 1e-6);
+        assertEquals(20.6875, trapdoor.z(), 1e-6);
+
+        // Pressure plate / carpet (height 1/16 = 0.0625)
+        Vec3d plate = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.UP, new Vec3d(10.5, 64.0625, 20.5), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(64.0625 + offset, plate.y(), 1e-6);
+
+        // Top slab DOWN face (y = 64.5)
+        Vec3d topSlabBottom = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.DOWN, new Vec3d(10.5, 64.5, 20.5), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(64.5 - offset, topSlabBottom.y(), 1e-6);
+
+        // Recessed horizontal faces (e.g., chest/wall WEST at +0.0625, EAST at +0.75, NORTH at +0.25, SOUTH at +0.9375)
+        Vec3d westWall = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.WEST, new Vec3d(10.0625, 64.4, 20.6), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(10.0625 - offset, westWall.x(), 1e-6);
+
+        Vec3d eastWall = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.EAST, new Vec3d(10.75, 64.4, 20.6), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(10.75 + offset, eastWall.x(), 1e-6);
+
+        Vec3d northWall = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.NORTH, new Vec3d(10.4, 64.4, 20.25), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(20.25 - offset, northWall.z(), 1e-6);
+
+        Vec3d southWall = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.SOUTH, new Vec3d(10.4, 64.4, 20.9375), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(20.9375 + offset, southWall.z(), 1e-6);
+
+        // Out-of-bounds normal overshoot is clamped to [0.0, 1.0] within support block
+        Vec3d clampedHigh = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.UP, new Vec3d(10.5, 65.05, 20.5), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(65.0 + offset, clampedHigh.y(), 1e-6);
+
+        Vec3d clampedLow = PlacementGeometry.computePlacementPosition(
+                block, SurfaceFace.DOWN, new Vec3d(10.5, 63.95, 20.5), PlacementProfile.DEFAULT, PlacementMode.DEFAULT_FREE
+        );
+        assertEquals(64.0 - offset, clampedLow.y(), 1e-6);
+    }
+
+    @Test
     void displayRotationAlwaysProducesUnitQuaternion() {
         for (SurfaceFace face : SurfaceFace.values()) {
             for (PoseMode mode : PoseMode.values()) {

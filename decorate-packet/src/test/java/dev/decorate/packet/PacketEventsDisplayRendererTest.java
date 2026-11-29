@@ -210,6 +210,21 @@ class PacketEventsDisplayRendererTest {
         assertEquals(3, destroyAll.getEntityIds().length);
     }
 
+    @Test
+    void appliesProfileDisplayModelAndRegisteredTransformersWithoutMutatingPlacedItem() {
+        PacketEventsDisplayRenderer renderer = new PacketEventsDisplayRenderer(
+                (p, item) -> true
+        );
+        org.bukkit.inventory.ItemStack original = mock(org.bukkit.inventory.ItemStack.class);
+        org.bukkit.inventory.ItemStack transformed = mock(org.bukkit.inventory.ItemStack.class);
+        renderer.registerDisplayTransformer((placed, stack) -> transformed);
+
+        PlacedItem sample = sampleItem(SurfaceFace.UP, PoseMode.UPRIGHT);
+        org.bukkit.inventory.ItemStack result = renderer.applyDisplayTransforms(sample, original);
+        assertEquals(transformed, result);
+        assertEquals(3, sample.serializedItem().length);
+    }
+
     private static PlacedItem sampleItem(SurfaceFace face, PoseMode poseMode) {
         return new PlacedItem(
                 UUID.randomUUID(),
