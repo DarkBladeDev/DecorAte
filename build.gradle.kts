@@ -2,9 +2,17 @@ plugins {
     java
 }
 
+val isJitPack = System.getenv("JITPACK")?.equals("true", ignoreCase = true) == true
+val cliGroup = gradle.startParameter.projectProperties["group"]?.takeIf { it.isNotBlank() }
+val cliVersion = gradle.startParameter.projectProperties["version"]?.takeIf { it.isNotBlank() }
+
 allprojects {
-    group = "dev.decorate"
-    version = "0.6.0"
+    group = cliGroup
+        ?: (if (isJitPack) System.getenv("GROUP")?.takeIf { it.isNotBlank() } else null)
+        ?: "dev.decorate"
+    version = cliVersion
+        ?: (if (isJitPack) System.getenv("VERSION")?.takeIf { it.isNotBlank() } else null)
+        ?: "0.6.0"
 
     repositories {
         mavenCentral()

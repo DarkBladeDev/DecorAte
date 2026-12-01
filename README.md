@@ -71,6 +71,44 @@ Additional permissions: `decorate.place` (`true`), `decorate.interact` (`true`),
 
 The shaded plugin JAR is output to `decorate-paper/build/libs/DecorAte-<version>.jar`.
 
+## Developer API (JitPack)
+
+[![JitPack](https://jitpack.io/v/DarkBladeDev/DecorAte.svg)](https://jitpack.io/#DarkBladeDev/DecorAte)
+
+Add the JitPack repository and `decorate-api` as a `compileOnly` dependency (replace `<version>` with a tag, commit hash, or `main-SNAPSHOT`):
+
+**Gradle (Kotlin DSL):**
+
+```kotlin
+repositories {
+    maven("https://jitpack.io")
+}
+
+dependencies {
+    compileOnly("com.github.DarkBladeDev.DecorAte:decorate-api:<version>")
+}
+```
+
+**Maven:**
+
+```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+
+<dependencies>
+    <dependency>
+        <groupId>com.github.DarkBladeDev.DecorAte</groupId>
+        <artifactId>decorate-api</artifactId>
+        <version><version></version>
+        <scope>provided</scope>
+    </dependency>
+</dependencies>
+```
+
 ## License
 
 Licensed under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`).
