@@ -85,7 +85,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.DarkBladeDev.DecorAte:decorate-api:<version>")
+    compileOnly("com.github.DarkBladeDev:DecorAte:<version>")
 }
 ```
 
@@ -101,8 +101,8 @@ dependencies {
 
 <dependencies>
     <dependency>
-        <groupId>com.github.DarkBladeDev.DecorAte</groupId>
-        <artifactId>decorate-api</artifactId>
+        <groupId>com.github.DarkBladeDev</groupId>
+        <artifactId>DecorAte</artifactId>
         <version><version></version>
         <scope>provided</scope>
     </dependency>
