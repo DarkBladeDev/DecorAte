@@ -12,7 +12,7 @@ allprojects {
         ?: "dev.decorate"
     version = cliVersion
         ?: (if (isJitPack) System.getenv("VERSION")?.takeIf { it.isNotBlank() } else null)
-        ?: "0.6.0"
+        ?: "0.6.1"
 
     repositories {
         mavenCentral()
@@ -36,6 +36,7 @@ allprojects {
 
 subprojects {
     apply(plugin = "java-library")
+    apply(plugin = "maven-publish")
 
     java {
         toolchain.languageVersion.set(JavaLanguageVersion.of(21))
@@ -56,5 +57,25 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+    }
+
+    configure<PublishingExtension> {
+        publications {
+            create<MavenPublication>("mavenJava") {
+                from(components["java"])
+                artifactId = project.name
+                pom {
+                    name.set(project.name)
+                    description.set("Modular surface item-placement plugin for Paper (${project.name}).")
+                    url.set("https://github.com/DarkBladeDev/DecorAte")
+                    licenses {
+                        license {
+                            name.set("GNU General Public License v3.0 or later")
+                            url.set("https://www.gnu.org/licenses/gpl-3.0.html")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
